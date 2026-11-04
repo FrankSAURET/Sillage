@@ -176,6 +176,8 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
         const val PENDING_INTENT_NOTIFY_ID = 1
         const val PENDING_INTENT_WIDGET_ID = 2
         const val PENDING_INTENT_FAVE_ID = 3
+        private const val MAX_CONSECUTIVE_PLAYER_ERRORS = 20
+        private const val PERPETUAL_RELOAD_AFTER_ERRORS = 3
 
         const val SERVICE_SET_TIMER = "set_timer"
         const val SERVICE_QUERY_TIMER = "query_timer"
@@ -226,6 +228,7 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     private var lastSentNotificationLyric: String? = null
     // Sillage : liste aléatoire
     private var lastPerpetualMediaId: String? = null
+    private var consecutivePlayerErrors = 0
     private var pendingShuffleSetup = false
     private var autoShuffleArmed = false
     private lateinit var afFormatTracker: AfFormatTracker
@@ -1569,8 +1572,43 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
         scheduleSendingLyrics(false) // if speed changes
     }
 
+    /**
+     * Sillage : une erreur de lecture ne doit jamais arrêter la musique (voiture : « source error »).
+     * Fichier introuvable ou illisible : le morceau sort de la file et le suivant démarre, sans
+     * message. Erreur de sortie audio (changement d'appareil Bluetooth…) : un nouvel essai du même
+     * morceau d'abord. Plusieurs erreurs d'affilée dans la liste aléatoire : la file est périmée
+     * (identifiants MediaStore changés), on la refait depuis la bibliothèque.
+     */
     override fun onPlayerError(error: PlaybackException) {
-        // TODO
+        Log.w(TAG, "erreur de lecture ${error.errorCodeName}, reprise automatique", error)
+        val errors = ++consecutivePlayerErrors
+        handler.post {
+            val player = endedWorkaroundPlayer ?: return@post
+            if (mediaSession == null || player.playerError == null) return@post
+            if (errors > MAX_CONSECUTIVE_PLAYER_ERRORS) {
+                Log.e(TAG, "trop d'erreurs de lecture d'affilée, arrêt")
+                consecutivePlayerErrors = 0
+                return@post
+            }
+            val perpetual = isPerpetualQueue()
+            if (perpetual && errors == PERPETUAL_RELOAD_AFTER_ERRORS) {
+                playShuffleNow()
+                return@post
+            }
+            val audioOutput = error.errorCode in
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED..PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED
+            if (!(audioOutput && errors == 1)) {
+                if (player.mediaItemCount > 1) {
+                    // retrait du morceau en cours : le suivant prend sa place, sans compter de skip
+                    player.removeMediaItem(player.currentMediaItemIndex)
+                } else if (perpetual) {
+                    playShuffleNow()
+                    return@post
+                } else return@post
+            }
+            player.prepare()
+            player.play()
+        }
     }
 
     override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
@@ -1647,6 +1685,7 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (isPlaying) consecutivePlayerErrors = 0
         scheduleSendingLyrics(false)
         lastPlayedManager.save()
     }

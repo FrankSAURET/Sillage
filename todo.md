@@ -3,6 +3,8 @@
 
 # 2026.10.0 (prochaine publication)
 
+41. ✅ Arrêts « source error » en voiture : `onPlayerError` était vide (TODO de Gramophone), toute erreur arrêtait la lecture. Désormais (`GramophonePlaybackService.onPlayerError`) : fichier introuvable ou illisible → retiré de la file, morceau suivant, sans message ni point de skip ; erreur de sortie audio → un nouvel essai du même morceau ; 3 erreurs d'affilée dans la liste aléatoire → liste refaite depuis la bibliothèque (cas d'identifiants MediaStore changés après une réindexation, fichiers intacts) ; arrêt après 20 erreurs d'affilée. Cause exacte non confirmée : si l'arrêt revient, exporter le journal (`erreur de lecture ERROR_CODE_…`). Compilé, non testé en voiture.
+
 39. ✅ Effacement auto : titre de catégorie (doublon bleu) et titre « Comment ça marche » supprimés ; l'explication garde l'icône info, comme dans Audio. Compilé, non vu sur appareil.
 
 40. ℹ️ Menu 3 points > Égaliseur : ouvre l'égaliseur du système Android (`AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL`) pour la session audio en cours ; message « égaliseur introuvable » si l'appareil n'en a pas.
