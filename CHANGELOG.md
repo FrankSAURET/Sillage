@@ -16,6 +16,7 @@
 ### Modification
 
 - Une erreur de lecture n'arrête plus la musique (« source error » sous Android Auto) : un fichier introuvable ou illisible est retiré de la file d'attente et le morceau suivant démarre sans message ; après plusieurs erreurs d'affilée, la liste aléatoire est refaite à partir de la bibliothèque.
+- Android Auto : chaque connexion (application cliente, demande reçue, réponse, autorisation d'accès à la musique) est notée dans un journal conservé sur le téléphone et joint à l'export du journal (Paramètres > Expérimental). Une bibliothèque pas encore prête ne laisse plus Android Auto en attente sans fin.
 
 - Icônes colorées (Fluent Color de Microsoft, licence MIT, voir `NOTICE-icones.md`) pour les réglages, le dossier, les avertissements, le cœur plein, etc. ; les commandes de lecture gardent leur dessin.
 - Nouvelle allure : couleurs fixes bleues et violettes reprises du logo (au lieu des couleurs tirées du fond d'écran), coins peu arrondis, sans ombres. Les couleurs du lecteur ne suivent plus la jaquette par défaut (réglage « Lecteur » pour les rétablir).

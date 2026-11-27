@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.withTimeout
 import org.akanework.gramophone.R
 import org.akanework.gramophone.logic.comparators.SupportComparator
 import org.akanework.gramophone.ui.adapters.AlbumAdapter
@@ -205,7 +206,10 @@ class LibraryTreeLoader(
         params: LibraryParams?
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.Default) {
         try {
-            val list: List<MediaItem> = when (parentId) {
+            // Sillage : la bibliothèque peut ne pas être prête (processus froid, autorisation
+            // musique refusée) ; Android Auto reçoit alors une erreur au bout de 20 s au lieu
+            // d'une attente sans fin.
+            val list: List<MediaItem> = withTimeout(20_000) { when (parentId) {
                     else if parentId.startsWith("root_") -> {
                         val tabCount = parentId.substring("root_".length).toInt()
                         // Sillage : « Auto » est toujours le premier onglet
@@ -230,7 +234,7 @@ class LibraryTreeLoader(
                         folders.sortedWith(SupportComparator.createAlphanumericComparator(cnv = { it.folderName })).map { mapDomainItemToMediaItem(it)!! }
                     }
                     else -> getSongsInParent(parentId)
-                }
+                } }
 
                 val finalPageSize = pageSize.coerceAtMost(200)
                 val pagedList = list.asSequence().drop(page * finalPageSize).take(finalPageSize).toList()

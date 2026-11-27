@@ -30,6 +30,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.akanework.gramophone.BuildConfig
 import org.akanework.gramophone.R
+import org.akanework.gramophone.logic.utils.AutoLog
 import org.akanework.gramophone.logic.utils.Flags
 import org.akanework.gramophone.ui.fragments.BasePreferenceFragment
 import org.akanework.gramophone.ui.fragments.BaseSettingsActivity
@@ -78,7 +79,9 @@ class ExperimentalSettingsFragment : BasePreferenceFragment() {
                     "SDK: ${Build.VERSION.SDK_INT}\nDevice: ${Build.BRAND} ${Build.DEVICE} " +
                             "(${Build.MANUFACTURER} ${Build.PRODUCT} ${Build.MODEL})\nVersion: " +
                             "${BuildConfig.MY_VERSION_NAME} ${BuildConfig.RELEASE_TYPE} (${context?.packageName})" +
-                            "\n$stdout\n$stderr"
+                            "\n===== Connexions (Android Auto) =====\n" +
+                            AutoLog.read(requireContext()) +
+                            "\n===== logcat =====\n$stdout\n$stderr"
                 )
                 withContext(Dispatchers.Main) {
                     val sendIntent = Intent().apply {

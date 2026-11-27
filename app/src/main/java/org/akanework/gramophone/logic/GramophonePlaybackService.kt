@@ -120,6 +120,7 @@ import org.akanework.gramophone.logic.ui.isManualNotificationUpdate
 import org.akanework.gramophone.logic.utils.AfFormatInfo
 import org.akanework.gramophone.logic.utils.AfFormatTracker
 import org.akanework.gramophone.logic.utils.AudioTrackInfo
+import org.akanework.gramophone.logic.utils.AutoLog
 import org.akanework.gramophone.logic.utils.BtCodecInfo
 import org.akanework.gramophone.logic.utils.CircularShuffleOrder
 import org.akanework.gramophone.logic.utils.Flags
@@ -328,6 +329,7 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     override fun onCreate() {
         Log.i(TAG, "+onCreate()")
         super.onCreate()
+        AutoLog.log(this, "service créé, ${audioPermissionState()}")
         instanceForWidgetAndLyricsOnly = this
         internalPlaybackThread.start()
         playbackHandler = Handler(internalPlaybackThread.looper)
@@ -825,6 +827,7 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     // alongside with the mediaSession.
     override fun onDestroy() {
         Log.i(TAG, "+onDestroy()")
+        AutoLog.log(this, "service arrêté")
         instanceForWidgetAndLyricsOnly = null
         unregisterReceiver(seekReceiver)
         unregisterReceiver(btReceiver)
@@ -860,6 +863,9 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
     override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo)
             : MediaSession.ConnectionResult {
         Log.i(TAG, "onConnect(): $controller")
+        if (isExternalController(controller))
+            AutoLog.log(this, "connexion ${describeController(session, controller)} " +
+                    "indices=${AutoLog.describe(controller.connectionHints)}")
         val builder = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
         val availableSessionCommands =
             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -919,6 +925,8 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
 
     override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
         Log.i(TAG, "onDisconnected(): $controller")
+        if (isExternalController(controller))
+            AutoLog.log(this, "déconnexion ${controller.packageName}")
     }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences, key: String?) {
@@ -2139,9 +2147,45 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
         browser: MediaSession.ControllerInfo,
         params: LibraryParams?
     ): ListenableFuture<LibraryResult<MediaItem>> {
-        val tabCount = params?.extras?.getInt(MediaConstants.EXTRAS_KEY_ROOT_CHILDREN_LIMIT,
-            4) ?: 4
-        return libraryTreeLoader.getLibraryRoot(tabCount)
+        // Sillage : la racine est toujours renvoyée (jamais d'exception ni d'attente) et chaque
+        // demande d'un client extérieur (Android Auto…) est tracée dans le journal persistant.
+        val external = isExternalController(browser)
+        val tabCount = (params?.extras?.getInt(MediaConstants.EXTRAS_KEY_ROOT_CHILDREN_LIMIT,
+            4) ?: 4).let { if (it < 1) 4 else it }
+        return try {
+            val result = libraryTreeLoader.getLibraryRoot(tabCount)
+            if (external) AutoLog.log(this, "racine ${describeController(session, browser)} " +
+                    "récent=${params?.isRecent} suggéré=${params?.isSuggested} " +
+                    "horsligne=${params?.isOffline} indices=${AutoLog.describe(params?.extras)} " +
+                    "→ root_$tabCount, ${audioPermissionState()}")
+            result
+        } catch (e: Exception) {
+            AutoLog.log(this, "racine ${browser.packageName} : échec, racine de secours", e)
+            libraryTreeLoader.getLibraryRoot(4)
+        }
+    }
+
+    /** Sillage : contrôleur venu d'une autre application (Android Auto, voiture, montre…). */
+    private fun isExternalController(controller: MediaSession.ControllerInfo) =
+        controller.packageName != packageName
+
+    private fun describeController(session: MediaSession, controller: MediaSession.ControllerInfo): String {
+        val kind = when {
+            session.isAutoCompanionController(controller) -> "AndroidAuto"
+            session.isAutomotiveController(controller) -> "AndroidAutomotive"
+            session.isMediaNotificationController(controller) -> "notification"
+            else -> "autre"
+        }
+        return "${controller.packageName} uid=${controller.uid} ($kind)"
+    }
+
+    private fun audioPermissionState(): String {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            android.Manifest.permission.READ_MEDIA_AUDIO
+        else android.Manifest.permission.READ_EXTERNAL_STORAGE
+        val ok = ContextCompat.checkSelfPermission(this, perm) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        return if (ok) "autorisation musique OK" else "autorisation musique REFUSÉE"
     }
 
     override fun onGetChildren(
@@ -2167,7 +2211,22 @@ class GramophonePlaybackService : MediaLibraryService(), MediaSessionService.Lis
                 }
             }
         }
-        return libraryTreeLoader.getChildren(parentId, page, pageSize, params)
+        val future = libraryTreeLoader.getChildren(parentId, page, pageSize, params)
+        if (isExternalController(browser) &&
+            (parentId.startsWith("root_") || parentId == LibraryTreeLoader.AUTO_TAB_ID)
+        ) {
+            future.addListener({
+                val msg = try {
+                    val r = future.get()
+                    if (r.resultCode == LibraryResult.RESULT_SUCCESS) "${r.value?.size ?: 0} éléments"
+                    else "erreur ${r.resultCode}"
+                } catch (e: Exception) {
+                    "exception $e"
+                }
+                AutoLog.log(this, "enfants de $parentId pour ${browser.packageName} : $msg")
+            }, MoreExecutors.directExecutor())
+        }
+        return future
     }
 
     override fun onGetItem(
