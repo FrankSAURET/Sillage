@@ -564,6 +564,12 @@
     <string name="skip_list_reset_all_confirm">Remettre à 0 le score de tous les morceaux de cette liste ?</string>
     <string name="skip_list_delete_now">Effacer maintenant</string>
     <string name="skip_list_empty">Aucun morceau dans cette liste</string>
+    <string name="skip_list_tap_hint">Touchez un morceau pour l\'effacer.</string>
+    <string name="skip_list_select_all">Tout sélectionner</string>
+    <string name="skip_list_select_none">Tout désélectionner</string>
+    <string name="skip_list_delete_selected">Effacer la sélection (%1$d)</string>
+    <string name="skip_list_delete_selected_confirm">Effacer les %1$d morceaux sélectionnés ? Cette action est irréversible.</string>
+    <string name="skip_list_select">Sélectionner</string>
     <string name="skip_review_title">Effacer les morceaux souvent passés ?</string>
     <string name="skip_review_item">%1$s – %2$s (score %3$d)</string>
     <string name="skip_review_keep">Garder</string>

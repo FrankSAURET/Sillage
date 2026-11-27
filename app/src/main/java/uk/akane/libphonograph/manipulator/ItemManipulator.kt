@@ -21,6 +21,7 @@ import android.app.Activity
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -50,12 +51,18 @@ import uk.akane.libphonograph.reader.Reader
 import uk.akane.libphonograph.toUriCompat
 import java.io.File
 
+/** Sillage : écran capable de lancer la demande de suppression d'Android 11+ (MainActivity, listes d'effacement). */
+interface DeleteRequester {
+    fun runIntentForDelete(intent: IntentSender, bundle: Bundle)
+}
+
 object ItemManipulator {
     private const val TAG = "ItemManipulator"
     const val FAVORITES = "gramophone_favourite"
     const val DEFAULT_FORMAT = "m3u"
 
-    suspend fun deleteSongs(context: MainActivity, list: List<Pair<File, Long>>): (() -> Unit)? {
+    suspend fun <T> deleteSongs(context: T, list: List<Pair<File, Long>>): (() -> Unit)?
+            where T : Context, T : DeleteRequester {
         val faves = context.gramophoneApplication.reader.playlistListFlow.map { it.find { p ->
             p is Favorite } }.first()
         val songsToUnfave = faves?.let { _ -> list.filter { faves.songList.find { song ->
@@ -130,7 +137,8 @@ object ItemManipulator {
         return delete(context, setOf(uri))
     }
 
-    private suspend fun delete(context: MainActivity, uris: Collection<Uri>): (() -> Unit)? {
+    private suspend fun <T> delete(context: T, uris: Collection<Uri>): (() -> Unit)?
+            where T : Context, T : DeleteRequester {
         if (uris.find { MediaStoreCompat.needRequestDelete(context, it) != null } != null) {
             val pendingIntent = MediaStoreCompat.createDeleteRequest(context, uris.toList())
             val req = Bundle().apply {

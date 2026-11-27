@@ -102,6 +102,7 @@ import org.akanework.gramophone.ui.fragments.SearchFragment
 import org.akanework.gramophone.ui.fragments.ViewPagerFragment
 import org.nift4.mediastorecompat.MediaStoreCompat
 import uk.akane.libphonograph.dynamicitem.Favorite
+import uk.akane.libphonograph.manipulator.DeleteRequester
 import uk.akane.libphonograph.manipulator.ItemManipulator
 import uk.akane.libphonograph.manipulator.PlaylistSerializer
 import uk.akane.libphonograph.manipulator.PlaylistSerializer.Entry
@@ -115,7 +116,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * @author AkaneTan, nift4
  */
-class MainActivity : BaseActivity() {
+class MainActivity : BaseActivity(), DeleteRequester {
 
     companion object {
         private const val PERMISSION_READ_MEDIA_AUDIO = 100
@@ -394,7 +395,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    fun runIntentForDelete(intent: IntentSender, bundle: Bundle) {
+    override fun runIntentForDelete(intent: IntentSender, bundle: Bundle) {
         try {
             intentSenderDelete.launch(IntentSenderRequest.Builder(intent).build())
             pendingDeleteRequest = bundle
