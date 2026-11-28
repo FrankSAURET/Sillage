@@ -18,6 +18,7 @@
 package org.akanework.gramophone.ui.fragments.settings
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
@@ -28,11 +29,15 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.adapter.FragmentStateAdapter
@@ -45,10 +50,12 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.akanework.gramophone.R
+import org.akanework.gramophone.logic.GramophonePlaybackService
 import org.akanework.gramophone.logic.enableEdgeToEdgePaddingListener
 import org.akanework.gramophone.logic.requireMediaStoreId
 import org.akanework.gramophone.logic.ui.BaseActivity
@@ -76,6 +83,7 @@ class SkipListSettingsActivity : BaseActivity(), DeleteRequester {
 
     /** Chemins en attente de la confirmation de suppression d'Android 11+. */
     private var pendingDelete: ArrayList<String>? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
 
     private val deleteLauncher =
         registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -143,13 +151,71 @@ class SkipListSettingsActivity : BaseActivity(), DeleteRequester {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        controllerFuture = MediaController.Builder(this,
+            SessionToken(this, ComponentName(this, GramophonePlaybackService::class.java)))
+            .buildAsync()
+    }
+
+    override fun onStop() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
+        super.onStop()
+    }
+
     /**
-     * Efface les morceaux présents dans la bibliothèque. Android 11+ affiche sa propre
-     * confirmation ; avant, on la demande ici. Les autres morceaux restent dans la liste.
+     * Joue le morceau tout de suite : il est inséré juste après le morceau en cours,
+     * la file d'attente (liste aléatoire comprise) est gardée.
+     */
+    fun play(song: ScoredSong) {
+        val item = song.item ?: return
+        val future = controllerFuture ?: return
+        future.addListener({
+            val controller = try {
+                future.get()
+            } catch (e: Exception) {
+                Log.e(TAG, "media controller unavailable", e)
+                return@addListener
+            }
+            if (controller.mediaItemCount == 0) {
+                controller.setMediaItem(item)
+            } else {
+                val index = controller.currentMediaItemIndex + 1
+                controller.addMediaItem(index, item)
+                controller.seekToDefaultPosition(index)
+            }
+            controller.prepare()
+            controller.play()
+            Toast.makeText(this, getString(R.string.skip_list_playing,
+                item.mediaMetadata.title ?: File(song.path).nameWithoutExtension),
+                Toast.LENGTH_SHORT).show()
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun songLabel(song: ScoredSong): String {
+        val meta = song.item?.mediaMetadata
+        val title = meta?.title ?: File(song.path).nameWithoutExtension
+        return if (meta?.artist != null) "• $title – ${meta.artist}" else "• $title"
+    }
+
+    /**
+     * Demande confirmation avec la liste des morceaux, puis les efface. Android 11+ ajoute
+     * sa propre confirmation. Les autres morceaux restent dans la liste.
      */
     fun deleteSongs(songs: List<ScoredSong>) {
         val deletable = songs.filter { it.item != null }
         if (deletable.isEmpty()) return
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.skip_list_delete_selected, deletable.size))
+            .setMessage(getString(R.string.skip_list_delete_selected_confirm) + "\n\n" +
+                    deletable.joinToString("\n") { songLabel(it) })
+            .setPositiveButton(R.string.delete) { _, _ -> doDelete(deletable) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun doDelete(deletable: List<ScoredSong>) {
         val paths = ArrayList(deletable.map { it.path })
         pendingDelete = paths
         lifecycleScope.launch {
@@ -160,19 +226,8 @@ class SkipListSettingsActivity : BaseActivity(), DeleteRequester {
             // null : confirmation d'Android en cours, la suite arrive dans deleteLauncher
             if (res == null) return@launch
             pendingDelete = null
-            val message = if (deletable.size == 1)
-                getString(R.string.delete_really, deletable[0].item?.mediaMetadata?.title
-                    ?: File(paths[0]).nameWithoutExtension)
-            else getString(R.string.skip_list_delete_selected_confirm, deletable.size)
-            MaterialAlertDialogBuilder(this@SkipListSettingsActivity)
-                .setTitle(R.string.delete)
-                .setMessage(message)
-                .setPositiveButton(R.string.delete) { _, _ ->
-                    res.invoke()
-                    onDeleted(paths)
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            res.invoke()
+            onDeleted(paths)
         }
     }
 
@@ -301,8 +356,10 @@ class SkipListFragment : Fragment() {
                     notifyItemChanged(0)
                 }
             }
-            // toucher le morceau l'efface (fichier absent de la bibliothèque : rien à effacer)
-            if (canDelete) v.setOnClickListener { delete(listOf(song)) }
+            // toucher le morceau le joue (fichier absent de la bibliothèque : rien à jouer)
+            if (canDelete) v.setOnClickListener {
+                (activity as? SkipListSettingsActivity)?.play(song)
+            }
             else v.setOnClickListener(null)
             v.isClickable = canDelete
         }

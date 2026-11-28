@@ -1336,11 +1336,12 @@ supporting local search. This string is displayed in the search bar when using G
     <string name="skip_list_reset_all_confirm">Set the score of every song in this list back to 0?</string>
     <string name="skip_list_delete_now">Delete now</string>
     <string name="skip_list_empty">No songs in this list</string>
-    <string name="skip_list_tap_hint">Tap a song to delete it.</string>
+    <string name="skip_list_tap_hint">Tap a song to play it. To delete songs, check them, then tap “Delete selected”.</string>
+    <string name="skip_list_playing">Playing: %1$s</string>
     <string name="skip_list_select_all">Select all</string>
     <string name="skip_list_select_none">Deselect all</string>
     <string name="skip_list_delete_selected">Delete selected (%1$d)</string>
-    <string name="skip_list_delete_selected_confirm">Delete the %1$d selected songs? This action cannot be undone.</string>
+    <string name="skip_list_delete_selected_confirm">These songs will be permanently deleted:</string>
     <string name="skip_list_select">Select</string>
     <string name="skip_review_title">Delete often skipped songs?</string>
     <string name="skip_review_item">%1$s – %2$s (score %3$d)</string>
