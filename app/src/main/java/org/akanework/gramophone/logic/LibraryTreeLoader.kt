@@ -308,8 +308,12 @@ class LibraryTreeLoader(
         extras: Bundle? = null, artworkUri: android.net.Uri? = null,
         isPlayable: Boolean = false, isBrowsable: Boolean = true
     ): MediaItem {
+        // Sillage : NFC, sinon Android Auto perd les accents combinants (noms de dossiers)
         val metadataBuilder = MediaMetadata.Builder()
-            .setTitle(title).setSubtitle(subtitle).setIsBrowsable(isBrowsable)
+            .setTitle(java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFC))
+            .setSubtitle(subtitle?.let {
+                java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFC) })
+            .setIsBrowsable(isBrowsable)
             .setIsPlayable(isPlayable).setMediaType(mediaType)
         if (extras != null) metadataBuilder.setExtras(extras)
         if (artworkUri != null) metadataBuilder.setArtworkUri(artworkUri)

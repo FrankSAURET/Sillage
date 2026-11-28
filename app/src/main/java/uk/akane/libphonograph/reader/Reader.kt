@@ -73,6 +73,7 @@ import uk.akane.libphonograph.utils.MiscUtils.findBestAlbumArtist
 import uk.akane.libphonograph.utils.MiscUtils.handleMediaFolder
 import uk.akane.libphonograph.utils.MiscUtils.handleShallowMediaItem
 import java.io.File
+import java.text.Normalizer
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicInteger
@@ -240,7 +241,6 @@ internal object Reader {
         cursor?.use {
             // Get columns from mediaStore.
             val idColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val fileName = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
             val titleColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
@@ -326,18 +326,27 @@ internal object Reader {
                 // We need to add blacklisted songs to idMap as they can be referenced by playlist
                 if (skip && idMap == null && pathMap == null) continue
                 val id = it.getLong(idColumn)
-                val title = it.getString(titleColumn) ?: path ?: it.getString(fileName)!!
+                // Sillage : titre de l'étiquette, sinon nom du fichier sans extension ;
+                // tout en NFC (accents précomposés), sinon Android Auto perd les accents combinants
+                val title = it.getString(titleColumn)?.takeIf { t -> t.isNotBlank() }?.nfc()
+                    ?: pathFile.nameWithoutExtension.nfc()
                 val artist: String?
                 val hasNoMetadata: Boolean
+                // Sillage : sans artiste dans l'étiquette, l'artiste est le nom du dossier du fichier
+                val folderArtist = parent?.name?.takeIf { n -> n.isNotBlank() }?.nfc()
                 it.getStringOrNullIfThrow(artistColumn).let {
-                    hasNoMetadata = it == MediaStore.UNKNOWN_STRING || it == null
-                    artist = if (hasNoMetadata) null else it
+                    hasNoMetadata = it == MediaStore.UNKNOWN_STRING || it.isNullOrBlank()
+                    artist = if (hasNoMetadata) folderArtist else it!!.nfc()
                 }
-                val album = it.getStringOrNullIfThrow(albumColumn)
-                val albumArtist = it.getStringOrNullIfThrow(albumArtistColumn)
+                val album = it.getStringOrNullIfThrow(albumColumn)?.nfc()
+                val albumArtist = it.getStringOrNullIfThrow(albumArtistColumn)?.nfc()
                 val year = it.getIntOrNullIfThrow(yearColumn).let { v -> if (v == 0) null else v }
                 val albumId = it.getLongOrNullIfThrow(albumIdColumn)
-                val artistId = it.getLongOrNullIfThrow(artistIdColumn)
+                // un artiste « dossier » a son propre identifiant, pour ne pas fusionner tous
+                // les morceaux sans étiquette sous un seul nom
+                val artistId = if (hasNoMetadata && folderArtist != null)
+                    "folderArtist:$folderArtist".hashCode().toLong()
+                else it.getLongOrNullIfThrow(artistIdColumn)
                 val mimeType = it.getStringOrNull(mimeTypeColumn) // is null for directories
                 var discNumber = discNumberColumn?.let { col -> it.getIntOrNullIfThrow(col) }
                 var trackNumber = it.getIntOrNullIfThrow(trackNumberColumn)
@@ -981,3 +990,8 @@ internal object Reader {
         return Pair(playlists, foundPlaylistContent)
     }
 }
+
+/** Sillage : forme NFC (« é » en un seul caractère plutôt que « e » + accent combinant). */
+private fun String.nfc(): String =
+    if (Normalizer.isNormalized(this, Normalizer.Form.NFC)) this
+    else Normalizer.normalize(this, Normalizer.Form.NFC)
