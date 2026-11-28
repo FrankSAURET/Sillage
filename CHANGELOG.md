@@ -10,7 +10,6 @@
 - Effacement auto : le score d'un morceau s'affiche dans ses propriétés, avec un bouton pour le remettre à zéro. Une notification vous prévient chaque fois que dix morceaux de plus sont à effacer (10, 20, 30…), jamais pendant que vous utilisez Android Auto.
 - Effacement auto : dans les listes « À effacer » et « Score positif », touchez un morceau pour l'écouter tout de suite (votre file d'attente est gardée). Pour effacer, cochez les morceaux (« Tout sélectionner », « Tout désélectionner ») puis touchez « Effacer la sélection » : une fenêtre récapitule les morceaux avant l'effacement. Les autres morceaux restent dans la liste.
 - Titres et artistes : ceux enregistrés dans le fichier sont affichés en priorité. Sans titre, Sillage affiche le nom du fichier ; sans artiste, le nom du dossier qui contient le morceau.
-- Android Auto : les lettres accentuées des titres, artistes, albums et dossiers s'affichent correctement.
 - Rapport de plantage : un bouton ouvre un ticket GitHub pré-rempli sur le dépôt de Sillage, le journal complet est copié pour être collé.
 - Android Auto : le premier onglet, « Auto », contient la « Liste aléatoire » ; la toucher lance toute la bibliothèque en aléatoire perpétuel. Réglage Comportement > « Lancer la liste aléatoire par défaut » : elle démarre dès l'ouverture de l'onglet Auto si rien n'est en lecture.
 - Liste aléatoire : un morceau joué ou passé sort de la liste ; quand il n'en reste qu'un, la liste est refaite à partir de toute la bibliothèque.
